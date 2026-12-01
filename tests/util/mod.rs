@@ -137,7 +137,8 @@ pub fn non_canonical_field_encodings() -> Vec<[u8; 32]> {
     encodings
 }
 
-// Compute all 25 non-canonical point encodings.  The first 5 are low order.
+// Compute all 26 non-canonical point encodings.  The first 6 are low order;
+// the other 20 have order 8p.
 pub fn non_canonical_point_encodings() -> Vec<[u8; 32]> {
     // Points are encoded by the y-coordinate and a bit indicating the
     // sign of the x-coordinate. There are two ways to construct a
@@ -213,7 +214,8 @@ pub fn non_canonical_point_encodings() -> Vec<[u8; 32]> {
     encodings
 }
 
-// Running this reveals that only the first 6 entries on the list have low order.
+// Running this shows that the first 6 entries have low order and the other 20
+// have order 8p.
 #[test]
 fn print_non_canonical_points() {
     for encoding in non_canonical_point_encodings().into_iter() {

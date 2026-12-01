@@ -70,3 +70,17 @@ fn rfc8032_test_3() {
             .expect("hex should decode"),
     );
 }
+
+#[test]
+fn rfc8032_test_sha_abc() {
+    rfc8032_test_case(
+        hex::decode("833fe62409237b9d62ec77587520911e9a759cec1d19755b7da901b96dca3d42")
+            .expect("hex should decode"),
+        hex::decode("ec172b93ad5e563bf4932c70e1245034c35467ef2efd4d64ebf819683467e2bf")
+            .expect("hex should decode"),
+        hex::decode("dc2a4459e7369633a52b1bf277839a00201009a3efbf3ecb69bea2186c26b58909351fc9ac90b3ecfdfbc7c66431e0303dca179c138ac17ad9bef1177331a704")
+            .expect("hex should decode"),
+        hex::decode("ddaf35a193617abacc417349ae20413112e6fa4e89a97ea20a9eeee64b55d39a2192992a274fc1a836ba3c23a3feebbd454d4423643ce80e2a9ac94fa54ca49f")
+            .expect("hex should decode"),
+    );
+}
