@@ -6,6 +6,7 @@
 #[cfg(feature = "std")]
 pub mod batch;
 mod error;
+mod hex_debug;
 mod signature;
 mod signing_key;
 mod verification_key;

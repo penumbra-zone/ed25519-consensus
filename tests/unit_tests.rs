@@ -51,3 +51,33 @@ fn sign_and_verify() {
 
     assert_eq!(pk.verify(&sig, &msg[..]), Ok(()))
 }
+
+#[test]
+fn debug_output_is_hex() {
+    let sk = SigningKey::from([7u8; 32]);
+    let vk = VerificationKey::from(&sk);
+    let vkb = VerificationKeyBytes::from(vk);
+    let sig = sk.sign(b"test");
+    let sig_bytes: [u8; 64] = sig.into();
+
+    assert_eq!(
+        format!("{:?}", vkb),
+        format!("VerificationKeyBytes({:?})", hex::encode(vkb.as_bytes()))
+    );
+    assert_eq!(
+        format!("{:?}", vk),
+        format!("VerificationKey({:?})", hex::encode(vk.as_bytes()))
+    );
+    assert_eq!(
+        format!("{:?}", sig),
+        format!(
+            "Signature {{ R_bytes: {:?}, s_bytes: {:?} }}",
+            hex::encode(&sig_bytes[..32]),
+            hex::encode(&sig_bytes[32..])
+        )
+    );
+    assert!(format!("{:?}", sk).starts_with(&format!(
+        "SigningKey {{ seed: {:?}, ",
+        hex::encode(sk.as_bytes())
+    )));
+}
