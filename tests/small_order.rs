@@ -102,3 +102,46 @@ fn individual_matches_batch_verification() -> Result<(), Report> {
     }
     Ok(())
 }
+
+#[test]
+fn all_small_order_signatures_in_one_batch() -> Result<(), Report> {
+    // Every case is valid under ZIP215 individually, so a batch containing
+    // all of them, whose torsion components are combined with random
+    // coefficients, must also be valid, with or without honest signatures
+    // mixed in.
+    use ed25519_consensus::{batch, Signature, SigningKey, VerificationKeyBytes};
+    let msg = b"Zcash";
+    assert!(SMALL_ORDER_SIGS.iter().all(|case| case.valid_zip215));
+
+    let small_order_items = || {
+        SMALL_ORDER_SIGS.iter().map(move |case| -> batch::Item {
+            (
+                VerificationKeyBytes::from(case.vk_bytes),
+                Signature::from(case.sig_bytes),
+                &msg[..],
+            )
+                .into()
+        })
+    };
+
+    let mut bv = batch::Verifier::new();
+    small_order_items().for_each(|item| bv.queue(item));
+    bv.verify(rand::thread_rng())?;
+
+    let mut bv = batch::Verifier::new();
+    small_order_items().for_each(|item| bv.queue(item));
+    for seed in 0..16u8 {
+        let sk = SigningKey::from([seed; 32]);
+        bv.queue((VerificationKeyBytes::from(&sk), sk.sign(msg), &msg[..]));
+    }
+    bv.verify(rand::thread_rng())?;
+
+    // One invalid signature still fails the whole batch.
+    let mut bv = batch::Verifier::new();
+    small_order_items().for_each(|item| bv.queue(item));
+    let sk = SigningKey::from([99u8; 32]);
+    bv.queue((VerificationKeyBytes::from(&sk), sk.sign(b"other"), &msg[..]));
+    assert!(bv.verify(rand::thread_rng()).is_err());
+
+    Ok(())
+}
