@@ -5,7 +5,6 @@ use curve25519_dalek::{
     scalar::Scalar,
     traits::IsIdentity,
 };
-use sha2::{Digest, Sha512};
 
 use crate::{Error, Signature};
 
@@ -20,10 +19,9 @@ use crate::{Error, Signature};
 /// following idiom:
 /// ```
 /// use core::convert::TryFrom;
-/// # use rand::thread_rng;
 /// # use ed25519_consensus::*;
 /// # let msg = b"ed25519-consensus";
-/// # let sk = SigningKey::new(thread_rng());
+/// # let sk = SigningKey::new(rand::rng());
 /// # let sig = sk.sign(msg);
 /// # let vk_bytes = VerificationKeyBytes::from(&sk);
 /// VerificationKey::try_from(vk_bytes)
@@ -223,12 +221,7 @@ impl VerificationKey {
     /// [ps]: https://zips.z.cash/protocol/protocol.pdf#concreteed25519
     /// [ZIP215]: https://github.com/zcash/zips/blob/master/zip-0215.rst
     pub fn verify(&self, signature: &Signature, msg: &[u8]) -> Result<(), Error> {
-        let k = Scalar::from_hash(
-            Sha512::default()
-                .chain(&signature.R_bytes[..])
-                .chain(&self.A_bytes.0[..])
-                .chain(msg),
-        );
+        let k = crate::sha512_to_scalar(&[&signature.R_bytes[..], &self.A_bytes.0[..], msg]);
         self.verify_prehashed(signature, k)
     }
 
@@ -237,7 +230,8 @@ impl VerificationKey {
     #[allow(non_snake_case)]
     pub(crate) fn verify_prehashed(&self, signature: &Signature, k: Scalar) -> Result<(), Error> {
         // `s_bytes` MUST represent an integer less than the prime `l`.
-        let s = Scalar::from_canonical_bytes(signature.s_bytes).ok_or(Error::InvalidSignature)?;
+        let s = Option::<Scalar>::from(Scalar::from_canonical_bytes(signature.s_bytes))
+            .ok_or(Error::InvalidSignature)?;
         // `R_bytes` MUST be an encoding of a point on the twisted Edwards form of Curve25519.
         let R = CompressedEdwardsY(signature.R_bytes)
             .decompress()

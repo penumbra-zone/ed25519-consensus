@@ -37,13 +37,13 @@
 //! # use ed25519_consensus::*;
 //! let mut batch = batch::Verifier::new();
 //! for _ in 0..32 {
-//!     let sk = SigningKey::new(rand::thread_rng());
+//!     let sk = SigningKey::new(rand::rng());
 //!     let vk_bytes = VerificationKeyBytes::from(&sk);
 //!     let msg = b"BatchVerifyTest";
 //!     let sig = sk.sign(&msg[..]);
 //!     batch.queue((vk_bytes, sig, &msg[..]));
 //! }
-//! assert!(batch.verify(rand::thread_rng()).is_ok());
+//! assert!(batch.verify(rand::rng()).is_ok());
 //! ```
 //!
 //! [ZIP215]: https://github.com/zcash/zips/blob/master/zip-0215.rst
@@ -55,13 +55,12 @@ use curve25519_dalek::{
     scalar::Scalar,
     traits::{IsIdentity, VartimeMultiscalarMul},
 };
-use rand_core::{CryptoRng, RngCore};
-use sha2::{Digest, Sha512};
+use rand_core::CryptoRng;
 
 use crate::{Error, Signature, VerificationKey, VerificationKeyBytes};
 
 // Shim to generate a u128 without importing `rand`.
-fn gen_u128<R: RngCore + CryptoRng>(mut rng: R) -> u128 {
+fn gen_u128<R: CryptoRng>(mut rng: R) -> u128 {
     let mut bytes = [0u8; 16];
     rng.fill_bytes(&mut bytes[..]);
     u128::from_le_bytes(bytes)
@@ -83,12 +82,7 @@ impl<'msg, M: AsRef<[u8]> + ?Sized> From<(VerificationKeyBytes, Signature, &'msg
     fn from(tup: (VerificationKeyBytes, Signature, &'msg M)) -> Self {
         let (vk_bytes, sig, msg) = tup;
         // Compute k now to avoid dependency on the msg lifetime.
-        let k = Scalar::from_hash(
-            Sha512::default()
-                .chain(&sig.R_bytes[..])
-                .chain(&vk_bytes.0[..])
-                .chain(msg),
-        );
+        let k = crate::sha512_to_scalar(&[&sig.R_bytes[..], &vk_bytes.0[..], msg.as_ref()]);
         Self { vk_bytes, sig, k }
     }
 }
@@ -146,7 +140,7 @@ impl Verifier {
     /// as individual verification, which may reject some signatures this method
     /// accepts.
     #[allow(non_snake_case)]
-    pub fn verify<R: RngCore + CryptoRng>(self, mut rng: R) -> Result<(), Error> {
+    pub fn verify<R: CryptoRng>(self, mut rng: R) -> Result<(), Error> {
         // The batch verification equation is
         //
         // [-sum(z_i * s_i)]B + sum([z_i]R_i) + sum([z_i * k_i]A_i) = 0.
@@ -177,20 +171,21 @@ impl Verifier {
         let mut As = Vec::with_capacity(m);
         let mut R_coeffs = Vec::with_capacity(self.batch_size);
         let mut Rs = Vec::with_capacity(self.batch_size);
-        let mut B_coeff = Scalar::zero();
+        let mut B_coeff = Scalar::ZERO;
 
         for (vk_bytes, sigs) in self.signatures.iter() {
             let A = CompressedEdwardsY(vk_bytes.0)
                 .decompress()
                 .ok_or(Error::InvalidSignature)?;
 
-            let mut A_coeff = Scalar::zero();
+            let mut A_coeff = Scalar::ZERO;
 
             for (k, sig) in sigs.iter() {
                 let R = CompressedEdwardsY(sig.R_bytes)
                     .decompress()
                     .ok_or(Error::InvalidSignature)?;
-                let s = Scalar::from_canonical_bytes(sig.s_bytes).ok_or(Error::InvalidSignature)?;
+                let s = Option::<Scalar>::from(Scalar::from_canonical_bytes(sig.s_bytes))
+                    .ok_or(Error::InvalidSignature)?;
                 let z = Scalar::from(gen_u128(&mut rng));
                 B_coeff -= z * s;
                 Rs.push(R);

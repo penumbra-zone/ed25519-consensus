@@ -1,12 +1,10 @@
 use std::convert::TryFrom;
 
-use rand::thread_rng;
-
 use ed25519_consensus::{Signature, SigningKey, VerificationKey, VerificationKeyBytes};
 
 #[test]
 fn parsing() {
-    let sk = SigningKey::new(thread_rng());
+    let sk = SigningKey::new(rand::rng());
     let pk = VerificationKey::from(&sk);
     let pkb = VerificationKeyBytes::from(&sk);
     let sig = sk.sign(b"test");
@@ -42,7 +40,7 @@ fn parsing() {
 
 #[test]
 fn sign_and_verify() {
-    let sk = SigningKey::new(thread_rng());
+    let sk = SigningKey::new(rand::rng());
     let pk = VerificationKey::from(&sk);
 
     let msg = b"ed25519-consensus test message";
