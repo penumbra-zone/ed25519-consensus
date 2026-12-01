@@ -63,6 +63,65 @@ impl TestCase {
     }
 }
 
+/// Verifies `(vk_bytes, sig_bytes, msg)` through every public entry point and
+/// asserts that they all agree:
+///
+/// * `VerificationKey::verify`;
+/// * `batch::Item::verify_single`;
+/// * a batch containing only this item;
+/// * a batch that also contains valid signatures from other keys.
+///
+/// Returns the result of individual verification. Batch verification only
+/// reports `InvalidSignature`, so only success or failure is compared for it.
+pub fn verify_all_ways(
+    vk_bytes: [u8; 32],
+    sig_bytes: [u8; 64],
+    msg: &[u8],
+) -> Result<(), ed25519_consensus::Error> {
+    use ed25519_consensus::{batch, Signature, SigningKey, VerificationKey, VerificationKeyBytes};
+
+    let vkb = VerificationKeyBytes::from(vk_bytes);
+    let sig = Signature::from(sig_bytes);
+
+    let single = VerificationKey::try_from(vkb).and_then(|vk| vk.verify(&sig, msg));
+
+    let item: batch::Item = (vkb, sig, msg).into();
+    assert_eq!(
+        item.clone().verify_single(),
+        single,
+        "Item::verify_single disagrees with VerificationKey::verify"
+    );
+
+    let mut alone = batch::Verifier::new();
+    alone.queue(item.clone());
+    let alone = alone.verify(rand::thread_rng());
+    assert_eq!(
+        alone.is_ok(),
+        single.is_ok(),
+        "batch of one disagrees with individual verification"
+    );
+
+    let mut mixed = batch::Verifier::new();
+    for seed in 100..104u8 {
+        let sk = SigningKey::from([seed; 32]);
+        let other_msg = [seed; 16];
+        mixed.queue((
+            VerificationKeyBytes::from(&sk),
+            sk.sign(&other_msg),
+            &other_msg[..],
+        ));
+    }
+    mixed.queue(item);
+    let mixed = mixed.verify(rand::thread_rng());
+    assert_eq!(
+        mixed.is_ok(),
+        single.is_ok(),
+        "batch with other valid signatures disagrees with individual verification"
+    );
+
+    single
+}
+
 pub fn non_canonical_field_encodings() -> Vec<[u8; 32]> {
     // There are 19 finite field elements which can be represented
     // non-canonically as x + p with x + p fitting in 255 bits:
@@ -78,7 +137,8 @@ pub fn non_canonical_field_encodings() -> Vec<[u8; 32]> {
     encodings
 }
 
-// Compute all 25 non-canonical point encodings.  The first 5 are low order.
+// Compute all 26 non-canonical point encodings.  The first 6 are low order;
+// the other 20 have order 8p.
 pub fn non_canonical_point_encodings() -> Vec<[u8; 32]> {
     // Points are encoded by the y-coordinate and a bit indicating the
     // sign of the x-coordinate. There are two ways to construct a
@@ -154,7 +214,8 @@ pub fn non_canonical_point_encodings() -> Vec<[u8; 32]> {
     encodings
 }
 
-// Running this reveals that only the first 6 entries on the list have low order.
+// Running this shows that the first 6 entries have low order and the other 20
+// have order 8p.
 #[test]
 fn print_non_canonical_points() {
     for encoding in non_canonical_point_encodings().into_iter() {
