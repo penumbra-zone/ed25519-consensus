@@ -12,7 +12,6 @@ description = "Ed25519 suitable for use in consensus-critical contexts."
 resolver = "2"
 
 [dependencies]
-hex = { version = "0.4", default-features = false, features = ["alloc"] }
 sha2 = { version = "0.9", default-features = false }
 rand_core = { version = "0.6", default-features = false }
 curve25519-dalek = { package = "curve25519-dalek-ng", version = "4.1", default-features = false, features = ["u64_backend", "alloc"] }
@@ -21,6 +20,7 @@ zeroize = { version = "1.1", default-features = false }
 thiserror = { version = "1", optional = true }
 
 [dev-dependencies]
+hex = "0.4"
 rand = "0.8"
 bincode = "1"
 criterion = "0.3"
