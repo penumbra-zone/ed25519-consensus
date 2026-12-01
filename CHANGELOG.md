@@ -2,6 +2,16 @@
 
 Entries are listed in reverse chronological order.
 
+# Unreleased
+
+* **Breaking:** update `rand_core` to `0.10`. `SigningKey::new` and
+  `batch::Verifier::verify` now take a `rand_core` 0.10 `CryptoRng`
+  (e.g. `rand::rng()` from `rand` 0.10).
+* Switch from `curve25519-dalek-ng` to upstream `curve25519-dalek` 5.1, which
+  requires Rust 1.85 or newer.
+* Update `sha2` to `0.11`. The dependency tree now has a single `digest`
+  version, and no longer depends on `curve25519-dalek-ng` or `digest` 0.9.
+
 # 2.1.0
 
 * Add `PartialOrd`, `Ord`, `Hash` implementations for `VerificationKey`,

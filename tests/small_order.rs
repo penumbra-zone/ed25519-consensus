@@ -11,7 +11,7 @@ use util::TestCase;
 #[allow(non_snake_case)]
 pub static SMALL_ORDER_SIGS: Lazy<Vec<TestCase>> = Lazy::new(|| {
     let mut tests = Vec::new();
-    let s = Scalar::zero();
+    let s = Scalar::ZERO;
 
     // Use all the canonical encodings of the 8-torsion points,
     // and the low-order non-canonical encodings.
@@ -47,11 +47,13 @@ pub static SMALL_ORDER_SIGS: Lazy<Vec<TestCase>> = Lazy::new(|| {
             // * R is not an excluded point
             // * R + [k]A = 0
             // * R is canonically encoded (because the check recomputes R)
-            let k = Scalar::from_hash(
-                Sha512::default()
-                    .chain(&sig_bytes[0..32])
-                    .chain(vk_bytes)
-                    .chain(b"Zcash"),
+            let k = Scalar::from_bytes_mod_order_wide(
+                &Sha512::new()
+                    .chain_update(&sig_bytes[0..32])
+                    .chain_update(vk_bytes)
+                    .chain_update(b"Zcash")
+                    .finalize()
+                    .into(),
             );
             let check = R + k * A;
             let non_canonical_R = R.compress().as_bytes() != R_bytes;
@@ -97,7 +99,7 @@ fn individual_matches_batch_verification() -> Result<(), Report> {
             VerificationKey::try_from(vkb).and_then(|vk| vk.verify(&sig, msg));
         let mut bv = batch::Verifier::new();
         bv.queue((vkb, sig, msg));
-        let batch_verification = bv.verify(rand::thread_rng());
+        let batch_verification = bv.verify(rand::rng());
         assert_eq!(individual_verification.is_ok(), batch_verification.is_ok());
     }
     Ok(())

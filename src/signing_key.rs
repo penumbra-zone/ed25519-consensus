@@ -1,7 +1,10 @@
 use core::convert::TryFrom;
 
-use curve25519_dalek::{constants, scalar::Scalar};
-use rand_core::{CryptoRng, RngCore};
+use curve25519_dalek::{
+    edwards::EdwardsPoint,
+    scalar::{clamp_integer, Scalar},
+};
+use rand_core::CryptoRng;
 use sha2::{Digest, Sha512};
 
 use crate::{Error, Signature, VerificationKey, VerificationKeyBytes};
@@ -93,14 +96,16 @@ impl From<[u8; 32]> for SigningKey {
         // Expand the seed to a 64-byte array with SHA512.
         let h = Sha512::digest(&seed[..]);
 
-        // Convert the low half to a scalar with Ed25519 "clamping"
+        // Convert the low half to a scalar with Ed25519 "clamping".
+        //
+        // The clamped integer is reduced mod l here; the old `Scalar::from_bits`
+        // kept it unreduced, but every use of `s` (multiplying the prime-order
+        // basepoint, and scalar arithmetic in `sign`) works mod l, so the
+        // resulting keys and signatures are identical.
         let s = {
             let mut scalar_bytes = [0u8; 32];
             scalar_bytes[..].copy_from_slice(&h.as_slice()[0..32]);
-            scalar_bytes[0] &= 248;
-            scalar_bytes[31] &= 127;
-            scalar_bytes[31] |= 64;
-            Scalar::from_bits(scalar_bytes)
+            Scalar::from_bytes_mod_order(clamp_integer(scalar_bytes))
         };
 
         // Extract and cache the high half.
@@ -111,7 +116,7 @@ impl From<[u8; 32]> for SigningKey {
         };
 
         // Compute the public key as A = [s]B.
-        let A = &s * &constants::ED25519_BASEPOINT_TABLE;
+        let A = EdwardsPoint::mul_base(&s);
 
         SigningKey {
             seed,
@@ -149,7 +154,7 @@ impl From<SigningKey> for SerdeHelper {
 
 impl SigningKey {
     /// Generate a new signing key.
-    pub fn new<R: RngCore + CryptoRng>(mut rng: R) -> SigningKey {
+    pub fn new<R: CryptoRng>(mut rng: R) -> SigningKey {
         let mut bytes = [0u8; 32];
         rng.fill_bytes(&mut bytes[..]);
         bytes.into()
@@ -158,18 +163,11 @@ impl SigningKey {
     /// Create a signature on `msg` using this key.
     #[allow(non_snake_case)]
     pub fn sign(&self, msg: &[u8]) -> Signature {
-        let r = Scalar::from_hash(Sha512::default().chain(&self.prefix[..]).chain(msg));
+        let r = crate::sha512_to_scalar(&[&self.prefix[..], msg]);
 
-        let R_bytes = (&r * &constants::ED25519_BASEPOINT_TABLE)
-            .compress()
-            .to_bytes();
+        let R_bytes = EdwardsPoint::mul_base(&r).compress().to_bytes();
 
-        let k = Scalar::from_hash(
-            Sha512::default()
-                .chain(&R_bytes[..])
-                .chain(&self.vk.A_bytes.0[..])
-                .chain(msg),
-        );
+        let k = crate::sha512_to_scalar(&[&R_bytes[..], &self.vk.A_bytes.0[..], msg]);
 
         let s_bytes = (r + k * self.s).to_bytes();
 

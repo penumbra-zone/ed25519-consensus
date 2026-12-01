@@ -49,7 +49,6 @@ Do you know what your validation criteria are?*][blog]
 
 ```
 use std::convert::TryFrom;
-use rand::thread_rng;
 use ed25519_consensus::*;
 
 let msg = b"ed25519-consensus";
@@ -57,7 +56,7 @@ let msg = b"ed25519-consensus";
 // Signer's context
 let (vk_bytes, sig_bytes) = {
     // Generate a signing key and sign the message
-    let sk = SigningKey::new(thread_rng());
+    let sk = SigningKey::new(rand::rng());
     let sig = sk.sign(msg);
 
     // Types can be converted to raw byte arrays with From/Into
